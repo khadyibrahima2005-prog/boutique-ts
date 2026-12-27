@@ -1,7 +1,7 @@
 import "./style.css";
 import { catalogue } from "./catalogue.ts";
 import { formatPrix, trierProduits, estTri } from "./outils.ts";
-import { ajouterAuPanier, retirerDuPanier, nombreArticles, totalPanier, quantiteDans, texteStock, changerQuantite } from "./panier.ts";
+import { ajouterAuPanier, retirerDuPanier, nombreArticles, quantiteDans, texteStock, changerQuantite, codeValide, resumeCommande } from "./panier.ts";
 import type { LignePanier, Produit, Tri } from "./types.ts";
 
 function trouver<T extends HTMLElement>(selecteur: string): T {
@@ -20,10 +20,17 @@ const champRecherche = trouver<HTMLInputElement>("#recherche");
 const filtreCategorie = trouver<HTMLSelectElement>("#filtre-categorie");
 const panierVide = trouver<HTMLParagraphElement>("#panier-vide");
 const boutonVider = trouver<HTMLButtonElement>("#vider");
+const choixTri = trouver<HTMLSelectElement>("#tri");
+const formulairePromo = trouver<HTMLFormElement>("#promo");
+const champCode = trouver<HTMLInputElement>("#code");
+const messagePromo = trouver<HTMLParagraphElement>("#message-promo");
+const zoneSousTotal = trouver<HTMLSpanElement>("#sous-total");
+const zoneRemise = trouver<HTMLSpanElement>("#remise");
+const zoneLivraison = trouver<HTMLSpanElement>("#livraison");
 
 let panier: LignePanier[] = [];
 let tri: Tri = "aucun";
-const choixTri = trouver<HTMLSelectElement>("#tri");
+let codeApplique = "";
 
 function creerBouton(texte: string, action: () => void): HTMLButtonElement {
   const bouton = document.createElement("button");
@@ -70,7 +77,7 @@ function produitsAffiches(): Produit[] {
 }
 
 function afficherCatalogue(): void {
-    const produits = trierProduits(produitsAffiches(), tri);
+  const produits = trierProduits(produitsAffiches(), tri);
   if (produits.length === 0) {
     const message = document.createElement("p");
     message.textContent = "Aucun produit ne correspond à votre recherche.";
@@ -97,33 +104,39 @@ function creerLignePanier(ligne: LignePanier): HTMLLIElement {
   });
 
   const element = document.createElement("li");
-  element.append(
-    moins,
-    ` ${ligne.quantite} `,
-    plus,
-    ` ${ligne.produit.nom} : ${formatPrix(ligne.produit.prix * ligne.quantite)} `,
-    retirer
-  );
+  element.append(moins, ` ${ligne.quantite} `, plus, ` ${ligne.produit.nom} : ${formatPrix(ligne.produit.prix * ligne.quantite)} `, retirer);
   return element;
 }
 
 function afficherPanier(): void {
   listePanier.replaceChildren(...panier.map(creerLignePanier));
-  zoneTotal.textContent = formatPrix(totalPanier(panier));
+  const resume = resumeCommande(panier, codeApplique);
+  zoneSousTotal.textContent = formatPrix(resume.sousTotal);
+  zoneRemise.textContent = formatPrix(resume.remise);
+  zoneLivraison.textContent = resume.livraison === 0 ? "Offerte" : formatPrix(resume.livraison);
+  zoneTotal.textContent = formatPrix(resume.total);
   compteur.textContent = String(nombreArticles(panier));
   panierVide.hidden = panier.length > 0;
   boutonVider.disabled = panier.length === 0;
   afficherCatalogue();
-  choixTri.addEventListener("change", () => {
+}
+
+champRecherche.addEventListener("input", afficherCatalogue);
+filtreCategorie.addEventListener("change", afficherCatalogue);
+choixTri.addEventListener("change", () => {
   if (estTri(choixTri.value)) {
     tri = choixTri.value;
     afficherCatalogue();
   }
 });
-}
-
-champRecherche.addEventListener("input", afficherCatalogue);
-filtreCategorie.addEventListener("change", afficherCatalogue);
+formulairePromo.addEventListener("submit", (evenement) => {
+  evenement.preventDefault();
+  codeApplique = champCode.value;
+  messagePromo.textContent = codeValide(codeApplique)
+    ? "Code TERANGA10 appliqué : 10 % de remise."
+    : "Code inconnu.";
+  afficherPanier();
+});
 boutonVider.addEventListener("click", () => {
   if (confirm("Vider le panier ?")) {
     panier = [];
